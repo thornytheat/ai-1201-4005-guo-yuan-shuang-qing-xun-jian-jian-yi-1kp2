@@ -30,4 +30,6 @@ Compose 使用固定时钟的演示档案，端口只绑定本机。演示请求
 
 `cli seed` 写入初始示例，`cli publish FILE` 发布增量，`cli versions` 查看切换历史。
 `cli patrol FILE` 执行在线决策，`cli inspect FILE` 查看分模块证据，`cli rollback FILE` 恢复历史快照。
+`cli dispatch FILE` 按风险排序向各队下发巡棚单（同一请求重试返回原单），`cli accept FILE` 记录队伍接单，
+`cli orders` 查看当前有效巡棚单。
 `FILE` 支持 `-` 作为标准输入。CLI 命令通过 `PYTHONPATH=src python3 -m orchardwatch.cli` 调用。

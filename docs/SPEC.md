@@ -8,6 +8,23 @@
 `POST /patrol/batch` 接收最多 30 个无会话请求，返回逐条结果与汇总。
 `POST /patrol/inspect` 返回查询归一、来源、许可过滤、召回和排序的统计，需要运营角色。
 
+## 巡棚单派发
+
+`POST /patrol/dispatch` 在 `/patrol` 同一条查询链路上按地块风险排序，为入选地块向队伍下发巡棚单。
+请求体在巡检请求之外增加 `dispatch` 对象：`request_id`（幂等键，必填）、`accept_timeout`（接单宽限秒数，默认 300）、
+`teams`（队伍列表，每项含 `id` 与 `travel`，后者是地块到路程秒数的映射）。
+每块地的结霜前到场截止取 `meta.patrol_by`，缺省用作业窗口右端，再缺省用档案失效时刻。
+新单派给最早到场的队伍；已接单或仍在宽限期内的原队保留原单，少改一次路线。
+原队超过 `min(accept_by, 截止-候补路程)` 仍未接单、且候补仍能按时到场时改派候补，原单作废。
+同一地块任何时候只有一张有效单；同一 `request_id` 重试返回首次响应，不新增巡棚单；
+`request_id` 换载荷复用返回 400。响应给出每张单的 `decision`（`issued-new`/`kept-incumbent`/`reassigned`）、
+`reason`、`switch_after`（改派生效时点）与 `alternate_team`。
+
+`POST /patrol/orders/accept` 记录队伍接单，字段为 `order_id`、`team`、可选 `at`。
+结果 `accepted`/`already-accepted`/`late-superseded`；迟到的接单只留审计记录，
+不会把已被替换的巡棚单恢复为有效单，响应同时给出该地块当前有效单。
+`GET /patrol/orders` 列出当前全部有效巡棚单。
+
 ## 发布与回滚
 
 `POST /publications` 需要 `expected_cursor`、`effective` 和 `patch`。

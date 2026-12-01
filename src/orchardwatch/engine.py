@@ -10,7 +10,8 @@ from .telemetry_history import service as sources
 from .patrol_intervals import service as recall
 from .sensor_fit import service as gate
 from .frost_calibration import service as order
-from .patrol_orders import service as dispatch
+from .patrol_orders import service as handoff
+from .patrol_dispatch.board import DispatchBoard
 
 
 @dataclass
@@ -49,9 +50,9 @@ class SearchSession:
     def document(self, storage, principal):
         traced = recall.compare_recall(self.normalized,self.shortlist)
         traced.update(index_digest=recall.index_identity(self.collection,self.eligible))
-        output,next_hint = dispatch.finalize(self.normalized,self.results(),self.collection,self.snapshot,traced,self.exclusions)
-        ticket_id = dispatch.receipt_identity(self.requirements,self.normalized,self.snapshot.station_revision)
-        checkpoint = dispatch.seal_receipt(output,ticket_id)
+        output,next_hint = handoff.finalize(self.normalized,self.results(),self.collection,self.snapshot,traced,self.exclusions)
+        ticket_id = handoff.receipt_identity(self.requirements,self.normalized,self.snapshot.station_revision)
+        checkpoint = handoff.seal_receipt(output,ticket_id)
         dialogue = self.normalized.session
         followup = (dialogue,self.normalized.turn,self.partition,next_hint) if dialogue else None
         return storage.record(principal.key,ticket_id,self.snapshot.station_revision,checkpoint,followup)
@@ -70,6 +71,7 @@ class SearchSession:
 class OrchardDesk:
     def __init__(self, path, clock=None):
         self.store = InspectionJournal(path)
+        self.board = DispatchBoard(path)
         self.clock = clock or (lambda:int(time()))
 
     def publish(self, packet):
@@ -103,6 +105,17 @@ class OrchardDesk:
         opened = SearchSession.begin(self.store,request,principal,self.clock())
         return opened.document(self.store,principal)
 
+    def dispatch(self, request, principal):
+        opened = SearchSession.begin(self.store,request,principal,self.clock())
+        selection = opened.results()
+        return self.board.dispatch_plan(request,principal,selection,opened.snapshot.station_revision,opened.point)
+
+    def accept_order(self, packet, principal):
+        return self.board.accept(packet,principal,self.clock())
+
+    def current_orders(self):
+        return self.board.active_orders()
+
     def diagnostics(self, request, principal):
         if not principal.operator:
             raise InputError('operator authorization required')
@@ -119,7 +132,7 @@ class OrchardDesk:
             raise RevisionConflict('batch interrupted by a publication')
         active = [SearchSession.begin(self.store,ticket,principal,current,readviews[ticket.get('at',current)]) for ticket in independent]
         receipts = [session.document(self.store,principal) for session in active]
-        return dict(results=receipts,reconciliation=dispatch.replay_summary(receipts))
+        return dict(results=receipts,reconciliation=handoff.replay_summary(receipts))
 
 
 def fixture_at(source):

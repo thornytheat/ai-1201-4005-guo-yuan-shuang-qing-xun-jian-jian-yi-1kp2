@@ -19,6 +19,46 @@
     },
     "limit": 4
   },
+  "dispatch_request": {
+    "text": "frost orchard",
+    "context": {
+      "zone": "riverside",
+      "schema": 2,
+      "fit": "screened",
+      "window": [
+        12000,
+        12800
+      ],
+      "priority_confidence": 0.7
+    },
+    "limit": 4,
+    "dispatch": {
+      "request_id": "shift-12000-riverside",
+      "accept_timeout": 120,
+      "teams": [
+        {
+          "id": "team-riverside",
+          "travel": {
+            "plot-a5": 240,
+            "plot-b9": 300,
+            "scheduled-replacement": 240
+          }
+        },
+        {
+          "id": "team-ridge",
+          "travel": {
+            "plot-a5": 420,
+            "plot-b9": 420,
+            "scheduled-replacement": 420
+          }
+        }
+      ]
+    }
+  },
+  "dispatch_followup": {
+    "at": 12150,
+    "request_id": "shift-12000-riverside-recheck"
+  },
   "initial": {
     "records": [
       {

@@ -64,6 +64,9 @@ class Router:
             ('POST',ENDPOINT):Route(desk.decide,'reader'),
             ('POST',ENDPOINT+'/batch'):Route(desk.batch,'reader'),
             ('POST',ENDPOINT+'/inspect'):Route(desk.diagnostics),
+            ('POST',ENDPOINT+'/dispatch'):Route(desk.dispatch,'reader'),
+            ('POST',ENDPOINT+'/orders/accept'):Route(desk.accept_order,'reader'),
+            ('GET',ENDPOINT+'/orders'):Route(lambda payload,actor:desk.current_orders(),'reader'),
         }
 
     def manifest(self, _, actor):

@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from argparse import ArgumentParser
@@ -11,6 +12,24 @@ from .engine import OrchardDesk, fixture_at, sample_actor
 
 
 SAMPLE = 'sample_data/orchard_zones.json'
+
+
+def dispatch_demo(station, sample, subject):
+    ask = deepcopy(sample['dispatch_request'])
+    first = station.dispatch(ask,subject)
+    followup = sample.get('dispatch_followup',{})
+    later = deepcopy(ask)
+    later['at'] = followup.get('at',sample['clock'])
+    later['dispatch'] = dict(ask['dispatch'],request_id=followup.get('request_id',ask['dispatch']['request_id']+'-recheck'))
+    recheck = station.dispatch(later,subject)
+    outcome = {'issued':first,'recheck':recheck}
+    kept = {entry['order_id'] for entry in recheck['orders']}
+    replaced = [entry for entry in first['orders'] if entry['order_id'] not in kept]
+    if replaced:
+        stale = replaced[0]
+        outcome['late_accept'] = station.accept_order(
+            {'order_id':stale['order_id'],'team':stale['team'],'at':later['at']+30},subject)
+    return outcome
 
 
 def human_demo(sample):
@@ -26,7 +45,10 @@ def human_demo(sample):
         alert = station.decide(brief,subject)
         reverted = station.rollback(dict(expected_cursor=issued['cursor'],effective=when,generation=start['generation']))
         resumed = station.decide(brief,subject)
-        return dict(normal=normal,diagnostics=report,update=issued,degraded=alert,restored=reverted,resumed=resumed)
+        output = dict(normal=normal,diagnostics=report,update=issued,degraded=alert,restored=reverted,resumed=resumed)
+        if sample.get('dispatch_request'):
+            output['dispatch'] = dispatch_demo(station,sample,subject)
+        return output
 
 
 class Console:
@@ -42,8 +64,11 @@ class Console:
         seed.add_argument('--sample',default=SAMPLE)
         seed.set_defaults(action=self.seed)
         self.commands.add_parser('versions').set_defaults(action=self.timeline)
+        self.commands.add_parser('orders').set_defaults(action=self.board)
         for command,target,audience in [('patrol','decide',True),('batch','batch',True),
-                                        ('inspect','diagnostics',True),('publish','publish',False),('rollback','rollback',False)]:
+                                        ('inspect','diagnostics',True),('dispatch','dispatch',True),
+                                        ('accept','accept_order',True),
+                                        ('publish','publish',False),('rollback','rollback',False)]:
             subcommand = self.commands.add_parser(command)
             subcommand.add_argument('input',help='path to JSON or - for stdin')
             subcommand.set_defaults(action=self.execute,target=target,use_actor=audience)
@@ -59,6 +84,10 @@ class Console:
     @staticmethod
     def timeline(argv):
         return OrchardDesk(argv.db).store.timeline()
+
+    @staticmethod
+    def board(argv):
+        return OrchardDesk(argv.db).current_orders()
 
     @staticmethod
     def execute(argv):

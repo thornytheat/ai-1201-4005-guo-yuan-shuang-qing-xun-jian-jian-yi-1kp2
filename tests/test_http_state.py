@@ -67,3 +67,25 @@ class TestHttpAndPersistence(CaseData):
                 results.append('stale')
         self.assertCountEqual(results,[2,'stale'])
         self.assertEqual(len(self.desk.store.timeline()),2)
+
+    def test_dispatch_routes_over_http(self):
+        service = self.start()
+        ask = json.loads(json.dumps(self.demo['dispatch_request']))
+        issued = self.request_http(service,ENDPOINT+'/dispatch',ask)
+        self.assertEqual(issued[0],200)
+        self.assertEqual(issued[1]['status'],'orders-issued')
+        replay = self.request_http(service,ENDPOINT+'/dispatch',ask)
+        self.assertEqual(replay[1],issued[1])
+        listed = self.request_http(service,ENDPOINT+'/orders')
+        self.assertEqual(listed[0],200)
+        self.assertEqual(listed[1]['count'],2)
+        order = issued[1]['orders'][0]
+        accepted = self.request_http(service,ENDPOINT+'/orders/accept',
+                                     {'order_id':order['order_id'],'team':order['team']})
+        self.assertEqual(accepted[0],200)
+        self.assertEqual(accepted[1]['result'],'accepted')
+        unknown = self.request_http(service,ENDPOINT+'/orders/accept',{'order_id':'nope','team':'team-ridge'})
+        self.assertEqual(unknown[0],400)
+        self.assertEqual(self.request_http(service,ENDPOINT+'/dispatch',ask,key='invalid')[0],401)
+        future = json.loads(json.dumps(ask)) | {'at':self.demo['clock']+600}
+        self.assertEqual(self.request_http(service,ENDPOINT+'/dispatch',future,key='field-reader-local')[0],400)
